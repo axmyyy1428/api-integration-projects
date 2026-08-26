@@ -1,0 +1,164 @@
+from abc import ABC,abstractmethod
+import requests
+class AbstractCryptoClient(ABC):
+    @abstractmethod
+    def get_live_prices(self,name,currency):
+        pass
+    @abstractmethod
+    def place_order(self,coin_name, invest_amount,buy_price,sell_target_price):
+        pass
+    @abstractmethod
+    def update_target(self,order_id, new_target):
+        pass
+    @abstractmethod
+    def cancel_order(self,order_id):
+        pass
+    
+class CryptoAPIClient(AbstractCryptoClient):
+    def __init__(self):
+        self.live_price_url="https://api.coingecko.com/api/v3/simple/price"
+        self.order_url="https://jsonplaceholder.typicode.com/posts"
+        self.__header={
+            "User-Agent":"cyrptocurrencyAPP",
+            "Accept":"json"
+        }
+    def get_live_prices(self,name,currency):
+        get_params={
+            "ids":name,
+            "vs_currencies":currency,
+            "include_24hr_change":"true"
+        }
+        response=requests.get(self.live_price_url,params=get_params,headers=self.__header,timeout=5)
+        response.raise_for_status()  #http error
+        result=response.json()
+        live_price=result[name][currency]
+        return live_price
+    
+    def place_order(self, coin_name, invest_amount,buy_price,sell_target_price):
+        post_params={
+            "coin_name":coin_name,
+            "invest_amount": invest_amount,
+            "buy_price":buy_price,
+            "sell_target_price":sell_target_price
+        }
+        response=requests.post(self.order_url, json=post_params)
+        response.raise_for_status()   #http error
+        result=response.json()
+        return result["id"]
+    
+    def update_target(self, order_id, new_target):
+        patch_params={
+            "sell_target_price":new_target
+        }
+        update_order_url= f"{self.order_url}/{order_id}"
+        response=requests.patch(update_order_url,json=patch_params)
+        response.raise_for_status()   #http error
+        return
+    def cancel_order(self,order_id):
+        update_order_url= f"{self.order_url}/{order_id}"
+        response=requests.delete(update_order_url)
+        response.raise_for_status()   #http error
+        return
+class CryptoPortfolioManager:
+    def __init__(self):
+        self.client=CryptoAPIClient()
+        self.client_ids=[]
+        self.currency = None
+        self.bitcoin_live_price = None
+        self.ethereum_live_price = None
+        self.solana_live_price = None
+    def menu(self):
+        print('=====================================================')
+        print('       🪙 SMART CRYPTO ASSET & PORTFOLIO MANAGER 🪙    ')
+        print('=====================================================')
+        print('1. 📈 View Live Crypto Prices (GET) \n2. 🛒 Place Buy Order (POST) \n3. ⚙️ Update Target Price (PUT) \n4. ❌ Sell / Remove Asset (DELETE) \n5. 🚪 Exit')
+       
+        #name=input('Enter coin name(e.g., bitcoin, euthurm..)')
+        
+        while True:
+            try:
+                select_option=int(input('Select an option (1-5):'))
+                print('🌐 Fetching live market metrics from CoinGecko...')
+                match(select_option):
+                    case 1:
+                        self.currency=input('Enter your required currency(e.g., usd, pkr...)').lower().strip()
+                        self.bitcoin_live_price=self.client.get_live_prices("bitcoin",self.currency)
+                        self.ethereum_live_price=self.client.get_live_prices("ethereum",self.currency)
+                        self.solana_live_price=self.client.get_live_prices("solana",self.currency)
+                        print('---------------------------------------------------')
+                        print('          📊 LIVE CRYPTO MARKET REPORT')
+                        print('---------------------------------------------------')
+                        print(f"• Bitcoin (BTC)  : {self.bitcoin_live_price} {self.currency} \n• Ethereum (ETH) : {self.ethereum_live_price} {self.currency} \n• Solana (SOL)   : {self.solana_live_price} {self.currency}")
+                        print('---------------------------------------------------')
+                    case 2:
+                        if self.currency is None:
+                            print('Select option 1 to get live price of the coin: ')
+                        else:
+                            coin_name=input('Enter Coin Name to Buy (e.g., Bitcoin): ').lower().strip()
+                            invest_amount=input(f'Enter Amount in {self.currency}: ')
+                            sell_target_price=input(f'Enter Buying Target Price {self.currency}: ')
+                            if coin_name=='bitcoin':
+                                buy_price=self.bitcoin_live_price
+                            elif coin_name=='ethereum':
+                                buy_price=self.ethereum_live_price
+                            elif coin_name=='solana':
+                                buy_price=self.solana_live_price
+                            else:
+                                print('No coin found')
+                                continue
+                            id=self.client.place_order(coin_name, invest_amount,buy_price,sell_target_price)
+                            self.client_ids.append(id)
+                            print('🚀 Sending Buy Order Payload to Server...\n✅ ORDER PLACED SUCCESSFULLY!')
+                            print('---------------------------------------------------')
+                            print(f'• Order ID       : {id}\n• Asset          : {coin_name}\n• Invested       : {invest_amount}{self.currency} \n• Target Price   : {sell_target_price}{self.currency}\n• Status         : Active')
+                            print('---------------------------------------------------')
+                    case 3:
+                        order_id=int(input('Enter Order ID to Update:'))
+                        if order_id in self.client_ids:
+                            new_target=input(f'Enter New Target Price: ')
+                            self.client.update_target(order_id, new_target)
+                            print('🔄 Updating Order Parameters...\n✅ TARGET UPDATED SUCCESSFULLY!')
+                            print('---------------------------------------------------')
+                            print(f'• Order ID       : {order_id}\n• New Target     : {new_target}')
+                            print('---------------------------------------------------')
+                        else:
+                            print("Id not found!!")
+                            continue
+                    case 4:
+                        order_id=int(input('Enter Order ID to Sell/Cancel:'))
+                        if order_id in self.client_ids:
+                            self.client.cancel_order(order_id)
+                            print(f'🗑️ Removing Asset Entry from Server...\n✅ ORDER #{order_id} CLOSED AND REMOVED FROM PORTFOLIO!')
+                            self.client_ids.remove(order_id)
+                        else:
+                            print('ID not found!')
+                    case 5:
+                        print('👋 Exiting Crypto Manager. Happy Trading!')
+                        break
+                    case _:
+                        print('Invalid option!')
+            except requests.exceptions.Timeout:
+                print("\n❌ Timeout Error: Server response time limit exceeded.")
+            
+            except requests.exceptions.ConnectionError:
+                print("\n❌ Connection Error: Internet is disconnected or server unreachable.")
+            
+            except requests.exceptions.HTTPError as http_err:
+                print(f"\n❌ HTTP Error: Server responded with status code error.")
+            
+            except KeyError as key_err:
+                print(f"\n❌ Parsing Error: Expected key {key_err} missing in JSON.")
+            
+            except requests.exceptions.RequestException as err:
+                print(f"\n❌ Unexpected Network Error: {err}")
+            except ValueError:
+                print('❌ Value Error: Invalid value')
+
+client_A=CryptoPortfolioManager()
+client_A.menu()
+
+
+
+
+
+
